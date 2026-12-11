@@ -15,44 +15,46 @@ import kotlinx.coroutines.withContext
 
 class PaletteExtractor(private val context: Context) {
 
-    private val cache = LruCache<String, DynamicPaletteColors>(24)
+    private val cache = LruCache<String, DynamicPaletteColors>(32)
 
     suspend fun extractForSong(song: Song?): DynamicPaletteColors {
-        if (song == null) return DynamicPaletteColors()
+        val lightDefault = DynamicPaletteColors(
+            primaryGlow = Color(0xFFFF7A45),
+            secondaryGlow = Color(0xFF8B5CF6),
+            deepBackdrop = Color(0xFFEDE9FF),
+            accentColor = Color(0xFFFF6D38)
+        )
+        if (song == null) return lightDefault
         val cacheKey = "${song.id}_${song.artworkResId}_${song.artworkUri}"
         cache.get(cacheKey)?.let { return it }
 
         val extracted = withContext(Dispatchers.Default) {
             val bitmap = loadScaledBitmap(song)
             if (bitmap == null) {
-                DynamicPaletteColors()
+                lightDefault
             } else {
                 val palette = Palette.from(bitmap)
                     .maximumColorCount(16)
                     .generate()
                 bitmap.recycle()
 
-                val defaultPrimary = Color(0xFFFF7A45)
-                val defaultSecondary = Color(0xFF6D28D9)
-                val defaultDeep = Color(0xFF141136)
-
                 val vibrant = palette.vibrantSwatch?.rgb?.let { Color(it) }
                     ?: palette.lightVibrantSwatch?.rgb?.let { Color(it) }
-                    ?: defaultPrimary
-                val secondary = palette.mutedSwatch?.rgb?.let { Color(it) }
-                    ?: palette.darkVibrantSwatch?.rgb?.let { Color(it) }
-                    ?: defaultSecondary
-                val darkMuted = palette.darkMutedSwatch?.rgb?.let { Color(it) }
-                    ?: palette.darkVibrantSwatch?.rgb?.let { Color(it) }
-                    ?: defaultDeep
+                    ?: Color(0xFFFF7A45)
+                val secondary = palette.lightMutedSwatch?.rgb?.let { Color(it) }
+                    ?: palette.mutedSwatch?.rgb?.let { Color(it) }
+                    ?: Color(0xFF8B5CF6)
+                val softWashSource = palette.lightVibrantSwatch?.rgb?.let { Color(it) }
+                    ?: palette.lightMutedSwatch?.rgb?.let { Color(it) }
+                    ?: vibrant
 
-                val deepBackdrop = lerp(Color(0xFF0E0C28), darkMuted, 0.55f)
-                val accent = lerp(vibrant, Color(0xFFFF7A45), 0.35f)
+                val lightBackdrop = lerp(Color(0xFFF3F0FF), softWashSource, 0.24f)
+                val accent = lerp(vibrant, Color(0xFFFF6D38), 0.35f)
 
                 DynamicPaletteColors(
                     primaryGlow = vibrant,
                     secondaryGlow = secondary,
-                    deepBackdrop = deepBackdrop,
+                    deepBackdrop = lightBackdrop,
                     accentColor = accent
                 )
             }

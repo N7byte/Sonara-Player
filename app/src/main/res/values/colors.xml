@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="sonara_light_bg">#FFF4F2FF</color>
     <color name="sonara_indigo_deep">#FF1E1B4B</color>
     <color name="sonara_coral">#FFFF7A45</color>
     <color name="black">#FF000000</color>

@@ -1,7 +1,11 @@
 package com.example.ui
 
+import android.Manifest
 import android.app.Application
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.PlaybackPreferences
@@ -65,6 +69,12 @@ class SonaraViewModel(application: Application) : AndroidViewModel(application) 
     private val _splashDone = MutableStateFlow(false)
     val splashDone: StateFlow<Boolean> = _splashDone.asStateFlow()
 
+    private val _hasAudioPermission = MutableStateFlow(checkAudioPermission())
+    val hasAudioPermission: StateFlow<Boolean> = _hasAudioPermission.asStateFlow()
+
+    private val _isScanningDevice = MutableStateFlow(false)
+    val isScanningDevice: StateFlow<Boolean> = _isScanningDevice.asStateFlow()
+
     private val _currentDestination = MutableStateFlow(MainDestination.HOME)
     val currentDestination: StateFlow<MainDestination> = _currentDestination.asStateFlow()
 
@@ -77,7 +87,7 @@ class SonaraViewModel(application: Application) : AndroidViewModel(application) 
     private val _selectedCategory = MutableStateFlow(SongCategory.ALL)
     val selectedCategory: StateFlow<SongCategory> = _selectedCategory.asStateFlow()
 
-    private val _selectedLibraryTab = MutableStateFlow(LibraryTab.PLAYLISTS)
+    private val _selectedLibraryTab = MutableStateFlow(LibraryTab.SONGS)
     val selectedLibraryTab: StateFlow<LibraryTab> = _selectedLibraryTab.asStateFlow()
 
     private val _activeSoundPreset = MutableStateFlow(SoundPreset.STUDIO)
@@ -136,22 +146,34 @@ class SonaraViewModel(application: Application) : AndroidViewModel(application) 
         initialValue = emptyList()
     )
 
-    private val _dynamicPalette = MutableStateFlow(DynamicPaletteColors())
+    private val _dynamicPalette = MutableStateFlow(
+        DynamicPaletteColors(
+            primaryGlow = androidx.compose.ui.graphics.Color(0xFFFF7A45),
+            secondaryGlow = androidx.compose.ui.graphics.Color(0xFF8B5CF6),
+            deepBackdrop = androidx.compose.ui.graphics.Color(0xFFEDE9FF),
+            accentColor = androidx.compose.ui.graphics.Color(0xFFFF6D38)
+        )
+    )
     val dynamicPalette: StateFlow<DynamicPaletteColors> = _dynamicPalette.asStateFlow()
 
     init {
         playbackController.connect { allSongs.value }
         viewModelScope.launch {
-            repository.ensureSeeded()
+            repository.removeDemoData()
             val storedPrefs = preferences.prefsFlow.first()
             if (!playbackController.hasActiveSession()) {
                 playbackController.setInitialModes(storedPrefs.shuffleEnabled, storedPrefs.repeatMode)
-                val songs = repository.allSongs.first()
-                if (songs.isNotEmpty()) {
+            }
+            if (checkAudioPermission()) {
+                _hasAudioPermission.value = true
+                scanDeviceMp3sInternal(storedPrefs.lastSongId)
+            } else {
+                val existingLocal = repository.allSongs.first()
+                if (!playbackController.hasActiveSession() && existingLocal.isNotEmpty()) {
                     val startIdx = storedPrefs.lastSongId
-                        ?.let { savedId -> songs.indexOfFirst { it.id == savedId } }
+                        ?.let { savedId -> existingLocal.indexOfFirst { it.id == savedId } }
                         ?.takeIf { it >= 0 } ?: 0
-                    playbackController.setQueueAndPlay(songs, startIdx, autoPlay = false)
+                    playbackController.setQueueAndPlay(existingLocal, startIdx, autoPlay = false)
                 }
             }
         }
@@ -163,7 +185,6 @@ class SonaraViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         }
-        // Keep currentSong metadata (like isLiked) synced with Room updates
         viewModelScope.launch {
             allSongs.collect { songs ->
                 val curId = playbackController.state.value.currentSong?.id ?: return@collect
@@ -171,6 +192,51 @@ class SonaraViewModel(application: Application) : AndroidViewModel(application) 
                     playbackController.updateCurrentSongMetadata(updated)
                 }
             }
+        }
+    }
+
+    fun requiredAudioPermission(): String =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+
+    fun checkAudioPermission(): Boolean {
+        return ContextCompat.checkSelfPermission(
+            getApplication(),
+            requiredAudioPermission()
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun onAudioPermissionResult(granted: Boolean) {
+        val actuallyGranted = granted || checkAudioPermission()
+        _hasAudioPermission.value = actuallyGranted
+        if (actuallyGranted) {
+            rescanDeviceMusic()
+        }
+    }
+
+    fun rescanDeviceMusic() {
+        viewModelScope.launch {
+            val storedPrefs = preferences.prefsFlow.first()
+            scanDeviceMp3sInternal(storedPrefs.lastSongId)
+        }
+    }
+
+    private suspend fun scanDeviceMp3sInternal(savedLastSongId: String?) {
+        _isScanningDevice.value = true
+        try {
+            repository.syncDeviceAudioLibrary()
+            val songs = repository.allSongs.first()
+            if (!playbackController.hasActiveSession() && songs.isNotEmpty()) {
+                val startIdx = savedLastSongId
+                    ?.let { savedId -> songs.indexOfFirst { it.id == savedId } }
+                    ?.takeIf { it >= 0 } ?: 0
+                playbackController.setQueueAndPlay(songs, startIdx, autoPlay = false)
+            }
+        } finally {
+            _isScanningDevice.value = false
         }
     }
 

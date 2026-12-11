@@ -2,26 +2,33 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Core Sonara Brand Palette
-val MidnightIndigo = Color(0xFF0E0C28)
+// Light-First Airy Sonara Canvas Palette
+val LightMistTop = Color(0xFFF7F5FF)
+val LightLavenderBase = Color(0xFFEDE8FF)
+val LightPeachWash = Color(0xFFFFF2EB)
+val LightSheetSurface = Color(0xFFF8F6FF)
+val LightChipTrack = Color(0x221E1B4B)
+
+// Brand Accents & Deep Contrast Tones
+val MidnightIndigo = Color(0xFF17143A)
 val DeepIndigo = Color(0xFF1E1B4B)
-val TwilightIndigo = Color(0xFF2B2464)
-val VelvetPlum = Color(0xFF3E2B7A)
+val TwilightIndigo = Color(0xFF2D2766)
+val VelvetPlum = Color(0xFFE7E2FF)
 
-val SonaraCoral = Color(0xFFFF7A45)
-val CoralGlow = Color(0xFFFF9B6A)
-val ElectricLavender = Color(0xFFA78BFA)
-val SoftRose = Color(0xFFF472B6)
-val AuroraTeal = Color(0xFF2DD4BF)
+val SonaraCoral = Color(0xFFFF6D38)
+val CoralGlow = Color(0xFFFF8F61)
+val ElectricLavender = Color(0xFF7C5CFF)
+val SoftRose = Color(0xFFEC4899)
+val AuroraTeal = Color(0xFF0D9488)
 
-// Frosted Glass Surfaces & Borders
-val GlassSurface = Color(0x22FFFFFF)
-val GlassSurfaceElevated = Color(0x33FFFFFF)
-val GlassSurfaceDark = Color(0x4D120F33)
-val GlassBorder = Color(0x3DFFFFFF)
-val GlassBorderSubtle = Color(0x22FFFFFF)
+// Frosted Light Glass Surfaces & Borders
+val GlassSurface = Color(0xB8FFFFFF)
+val GlassSurfaceElevated = Color(0xDBFFFFFF)
+val GlassSurfaceDark = Color(0x181E1B4B)
+val GlassBorder = Color(0xE0FFFFFF)
+val GlassBorderSubtle = Color(0x281E1B4B)
 
-// Typography Colors
-val TextPrimary = Color(0xFFF8FAFC)
-val TextSecondary = Color(0xFFCBD5E1)
-val TextMuted = Color(0xFF94A3B8)
+// Light-Mode Typography Colors
+val TextPrimary = Color(0xFF17143A)
+val TextSecondary = Color(0xFF4F4B78)
+val TextMuted = Color(0xFF7B769E)

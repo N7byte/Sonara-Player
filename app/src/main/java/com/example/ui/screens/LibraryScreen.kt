@@ -32,7 +32,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -58,11 +60,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -84,13 +89,15 @@ import com.example.ui.LibraryTab
 import com.example.ui.components.FrostedGlassCard
 import com.example.ui.components.SongArtworkImage
 import com.example.ui.theme.CoralGlow
-import com.example.ui.theme.DeepIndigo
 import com.example.ui.theme.ElectricLavender
 import com.example.ui.theme.GlassBorder
+import com.example.ui.theme.GlassBorderSubtle
+import com.example.ui.theme.LightSheetSurface
 import com.example.ui.theme.SonaraCoral
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -102,6 +109,8 @@ fun LibraryScreen(
     artists: List<Artist>,
     currentPlayingSongId: String?,
     isPlaying: Boolean,
+    hasAudioPermission: Boolean,
+    isScanningDevice: Boolean,
     bottomContentPadding: Dp,
     onSelectTab: (LibraryTab) -> Unit,
     onPlaySong: (Song, List<Song>) -> Unit,
@@ -109,10 +118,34 @@ fun LibraryScreen(
     onToggleLike: (Song) -> Unit,
     onCreatePlaylist: (String, String, List<String>) -> Unit,
     onDeletePlaylist: (String) -> Unit,
-    onImportAudioClick: () -> Unit
+    onImportAudioClick: () -> Unit,
+    onRequestAudioPermission: () -> Unit,
+    onRescanDeviceMusic: () -> Unit,
+    onScrollingChanged: (Boolean) -> Unit
 ) {
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var inspectedPlaylist by remember { mutableStateOf<Playlist?>(null) }
+
+    val playlistsState = rememberLazyListState()
+    val songsState = rememberLazyListState()
+    val albumsState = rememberLazyGridState()
+    val artistsState = rememberLazyListState()
+
+    LaunchedEffect(selectedTab, playlistsState, songsState, albumsState, artistsState) {
+        snapshotFlow {
+            when (selectedTab) {
+                LibraryTab.PLAYLISTS -> playlistsState.isScrollInProgress
+                LibraryTab.SONGS -> songsState.isScrollInProgress
+                LibraryTab.ALBUMS -> albumsState.isScrollInProgress
+                LibraryTab.ARTISTS -> artistsState.isScrollInProgress
+            }
+        }
+            .distinctUntilChanged()
+            .collect { scrolling -> onScrollingChanged(scrolling) }
+    }
+    DisposableEffect(Unit) {
+        onDispose { onScrollingChanged(false) }
+    }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -148,7 +181,7 @@ fun LibraryScreen(
                             Icon(
                                 imageVector = Icons.Filled.AudioFile,
                                 contentDescription = stringResource(R.string.import_audio),
-                                tint = CoralGlow
+                                tint = SonaraCoral
                             )
                         }
                     }
@@ -185,7 +218,7 @@ fun LibraryScreen(
                         label = "tabScale_${tab.name}"
                     )
                     val borderColor by animateColorAsState(
-                        targetValue = if (active) Color(0x66FFFFFF) else GlassBorder,
+                        targetValue = if (active) Color.White else GlassBorder,
                         animationSpec = tween(220),
                         label = "tabBorder_${tab.name}"
                     )
@@ -205,7 +238,7 @@ fun LibraryScreen(
                                 if (active) {
                                     Brush.horizontalGradient(listOf(SonaraCoral, CoralGlow))
                                 } else {
-                                    Brush.horizontalGradient(listOf(Color(0x24FFFFFF), Color(0x14FFFFFF)))
+                                    Brush.horizontalGradient(listOf(Color(0xD8FFFFFF), Color(0xBAEAE4FF)))
                                 }
                             )
                             .border(
@@ -251,227 +284,273 @@ fun LibraryScreen(
                 label = "libraryTabTransition",
                 modifier = Modifier.fillMaxSize()
             ) { currentTab ->
-            when (currentTab) {
-                LibraryTab.PLAYLISTS -> {
-                    LazyColumn(
-                        contentPadding = PaddingValues(bottom = bottomContentPadding),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        item(key = "create_playlist_card") {
-                            FrostedGlassCard(
-                                shape = RoundedCornerShape(22.dp),
-                                glowColor = SonaraCoral,
-                                onClick = { showCreatePlaylistDialog = true },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("create_playlist_card")
-                            ) {
-                                Row(
+                when (currentTab) {
+                    LibraryTab.PLAYLISTS -> {
+                        LazyColumn(
+                            state = playlistsState,
+                            contentPadding = PaddingValues(bottom = bottomContentPadding),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            item(key = "create_playlist_card") {
+                                FrostedGlassCard(
+                                    shape = RoundedCornerShape(22.dp),
+                                    glowColor = SonaraCoral,
+                                    onClick = { showCreatePlaylistDialog = true },
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .testTag("create_playlist_card")
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(52.dp)
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .background(
-                                                Brush.linearGradient(listOf(SonaraCoral, CoralGlow))
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Add,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(26.dp)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(14.dp))
-                                    Column {
-                                        Text(
-                                            text = stringResource(R.string.create_playlist),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = TextPrimary
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.create_playlist_subtitle),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = TextSecondary
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        items(playlists, key = { it.id }) { playlist ->
-                            PlaylistGlassRow(
-                                playlist = playlist,
-                                onOpen = { inspectedPlaylist = playlist },
-                                onPlay = { onPlayPlaylist(playlist) },
-                                onDelete = { onDeletePlaylist(playlist.id) }
-                            )
-                        }
-                    }
-                }
-
-                LibraryTab.SONGS -> {
-                    LazyColumn(
-                        contentPadding = PaddingValues(bottom = bottomContentPadding),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        items(songs, key = { it.id }) { song ->
-                            val isCurrent = currentPlayingSongId == song.id
-                            TrackGlassRow(
-                                song = song,
-                                isCurrent = isCurrent,
-                                isPlaying = isCurrent && isPlaying,
-                                onPlayClick = { onPlaySong(song, songs) },
-                                onToggleLike = { onToggleLike(song) }
-                            )
-                        }
-                    }
-                }
-
-                LibraryTab.ALBUMS -> {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 152.dp),
-                        contentPadding = PaddingValues(bottom = bottomContentPadding),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        items(albums, key = { it.name }) { album ->
-                            FrostedGlassCard(
-                                shape = RoundedCornerShape(22.dp),
-                                onClick = {
-                                    album.songs.firstOrNull()?.let { first ->
-                                        onPlaySong(first, album.songs)
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    SongArtworkImage(
-                                        artworkResId = album.artworkResId,
-                                        artworkUri = album.artworkUri,
-                                        contentDescription = "${album.name} album art",
-                                        cornerRadius = 16.dp,
+                                    Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(132.dp)
-                                    )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Text(
-                                        text = album.name,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = TextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        modifier = Modifier.fillMaxWidth()
+                                            .padding(16.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = "${album.artist} • ${album.songs.size}",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = TextSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Icon(
-                                            imageVector = Icons.Filled.Album,
-                                            contentDescription = null,
-                                            tint = CoralGlow,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                LibraryTab.ARTISTS -> {
-                    LazyColumn(
-                        contentPadding = PaddingValues(bottom = bottomContentPadding),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        items(artists, key = { it.name }) { artist ->
-                            FrostedGlassCard(
-                                shape = RoundedCornerShape(22.dp),
-                                onClick = {
-                                    artist.songs.firstOrNull()?.let { first ->
-                                        onPlaySong(first, artist.songs)
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(56.dp)
-                                            .clip(CircleShape)
-                                            .border(1.5.dp, CoralGlow, CircleShape)
-                                    ) {
-                                        SongArtworkImage(
-                                            artworkResId = artist.artworkResId,
-                                            artworkUri = artist.artworkUri,
-                                            contentDescription = "${artist.name} photo",
-                                            cornerRadius = 28.dp,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(14.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = artist.name,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = TextPrimary
-                                        )
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(52.dp)
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .background(
+                                                    Brush.linearGradient(listOf(SonaraCoral, CoralGlow))
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
                                             Icon(
-                                                imageVector = Icons.Filled.Person,
+                                                imageVector = Icons.Filled.Add,
                                                 contentDescription = null,
-                                                tint = ElectricLavender,
-                                                modifier = Modifier.size(14.dp)
+                                                tint = Color.White,
+                                                modifier = Modifier.size(26.dp)
                                             )
-                                            Spacer(modifier = Modifier.width(4.dp))
+                                        }
+                                        Spacer(modifier = Modifier.width(14.dp))
+                                        Column {
                                             Text(
-                                                text = "${artist.songCount} tracks",
+                                                text = stringResource(R.string.create_playlist),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = TextPrimary
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.create_playlist_subtitle),
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = TextSecondary
                                             )
                                         }
                                     }
-                                    Surface(
+                                }
+                            }
+
+                            items(playlists, key = { it.id }) { playlist ->
+                                PlaylistGlassRow(
+                                    playlist = playlist,
+                                    onOpen = { inspectedPlaylist = playlist },
+                                    onPlay = { onPlayPlaylist(playlist) },
+                                    onDelete = { onDeletePlaylist(playlist.id) }
+                                )
+                            }
+                        }
+                    }
+
+                    LibraryTab.SONGS -> {
+                        if (songs.isEmpty()) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                DeviceMusicEmptyCard(
+                                    hasAudioPermission = hasAudioPermission,
+                                    isScanning = isScanningDevice,
+                                    isFiltering = false,
+                                    onRequestAudioPermission = onRequestAudioPermission,
+                                    onRescanDeviceMusic = onRescanDeviceMusic,
+                                    onImportAudioClick = onImportAudioClick
+                                )
+                            }
+                        } else {
+                            LazyColumn(
+                                state = songsState,
+                                contentPadding = PaddingValues(bottom = bottomContentPadding),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                items(songs, key = { it.id }) { song ->
+                                    val isCurrent = currentPlayingSongId == song.id
+                                    TrackGlassRow(
+                                        song = song,
+                                        isCurrent = isCurrent,
+                                        isPlaying = isCurrent && isPlaying,
+                                        onPlayClick = { onPlaySong(song, songs) },
+                                        onToggleLike = { onToggleLike(song) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    LibraryTab.ALBUMS -> {
+                        if (albums.isEmpty()) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                DeviceMusicEmptyCard(
+                                    hasAudioPermission = hasAudioPermission,
+                                    isScanning = isScanningDevice,
+                                    isFiltering = false,
+                                    onRequestAudioPermission = onRequestAudioPermission,
+                                    onRescanDeviceMusic = onRescanDeviceMusic,
+                                    onImportAudioClick = onImportAudioClick
+                                )
+                            }
+                        } else {
+                            LazyVerticalGrid(
+                                state = albumsState,
+                                columns = GridCells.Adaptive(minSize = 152.dp),
+                                contentPadding = PaddingValues(bottom = bottomContentPadding),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                items(albums, key = { it.name }) { album ->
+                                    FrostedGlassCard(
+                                        shape = RoundedCornerShape(22.dp),
+                                        onClick = {
+                                            album.songs.firstOrNull()?.let { first ->
+                                                onPlaySong(first, album.songs)
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(modifier = Modifier.padding(12.dp)) {
+                                            SongArtworkImage(
+                                                artworkResId = album.artworkResId,
+                                                artworkUri = album.artworkUri,
+                                                contentDescription = "${album.name} album art",
+                                                cornerRadius = 16.dp,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(132.dp)
+                                            )
+                                            Spacer(modifier = Modifier.height(10.dp))
+                                            Text(
+                                                text = album.name,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = TextPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(
+                                                    text = "${album.artist} • ${album.songs.size}",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = TextSecondary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Icon(
+                                                    imageVector = Icons.Filled.Album,
+                                                    contentDescription = null,
+                                                    tint = SonaraCoral,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    LibraryTab.ARTISTS -> {
+                        if (artists.isEmpty()) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                DeviceMusicEmptyCard(
+                                    hasAudioPermission = hasAudioPermission,
+                                    isScanning = isScanningDevice,
+                                    isFiltering = false,
+                                    onRequestAudioPermission = onRequestAudioPermission,
+                                    onRescanDeviceMusic = onRescanDeviceMusic,
+                                    onImportAudioClick = onImportAudioClick
+                                )
+                            }
+                        } else {
+                            LazyColumn(
+                                state = artistsState,
+                                contentPadding = PaddingValues(bottom = bottomContentPadding),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                items(artists, key = { it.name }) { artist ->
+                                    FrostedGlassCard(
+                                        shape = RoundedCornerShape(22.dp),
                                         onClick = {
                                             artist.songs.firstOrNull()?.let { first ->
                                                 onPlaySong(first, artist.songs)
                                             }
                                         },
-                                        shape = CircleShape,
-                                        color = Color(0x28FFFFFF),
-                                        modifier = Modifier.size(44.dp)
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Filled.PlayArrow,
-                                                contentDescription = "Play ${artist.name}",
-                                                tint = Color.White
-                                            )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(56.dp)
+                                                    .clip(CircleShape)
+                                                    .border(1.5.dp, SonaraCoral, CircleShape)
+                                            ) {
+                                                SongArtworkImage(
+                                                    artworkResId = artist.artworkResId,
+                                                    artworkUri = artist.artworkUri,
+                                                    contentDescription = "${artist.name} photo",
+                                                    cornerRadius = 28.dp,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(14.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = artist.name,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = TextPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Person,
+                                                        contentDescription = null,
+                                                        tint = ElectricLavender,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(
+                                                        text = "${artist.songCount} tracks",
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = TextSecondary
+                                                    )
+                                                }
+                                            }
+                                            Surface(
+                                                onClick = {
+                                                    artist.songs.firstOrNull()?.let { first ->
+                                                        onPlaySong(first, artist.songs)
+                                                    }
+                                                },
+                                                shape = CircleShape,
+                                                color = Color(0x181E1B4B),
+                                                modifier = Modifier.size(44.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.PlayArrow,
+                                                        contentDescription = "Play ${artist.name}",
+                                                        tint = TextPrimary
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -479,7 +558,6 @@ fun LibraryScreen(
                         }
                     }
                 }
-            }
             }
         }
     }
@@ -500,7 +578,7 @@ fun LibraryScreen(
         val playlistSongs = playlist.songIds.mapNotNull { songMap[it] }
         ModalBottomSheet(
             onDismissRequest = { inspectedPlaylist = null },
-            containerColor = DeepIndigo,
+            containerColor = LightSheetSurface,
             contentColor = TextPrimary
         ) {
             Column(
@@ -614,7 +692,7 @@ private fun PlaylistGlassRow(
                     Icon(
                         imageVector = Icons.Filled.QueueMusic,
                         contentDescription = null,
-                        tint = CoralGlow,
+                        tint = SonaraCoral,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
@@ -625,29 +703,27 @@ private fun PlaylistGlassRow(
                     )
                 }
             }
-            if (!playlist.id.startsWith("pl_chill") && !playlist.id.startsWith("pl_night") && !playlist.id.startsWith("pl_deep")) {
-                IconButton(
-                    onClick = onDelete,
-                    modifier = Modifier.size(44.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.DeleteOutline,
-                        contentDescription = "Delete ${playlist.name}",
-                        tint = TextMuted
-                    )
-                }
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.size(44.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.DeleteOutline,
+                    contentDescription = "Delete ${playlist.name}",
+                    tint = TextMuted
+                )
             }
             Surface(
                 onClick = onPlay,
                 shape = CircleShape,
-                color = Color(0x28FFFFFF),
+                color = Color(0x181E1B4B),
                 modifier = Modifier.size(46.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Filled.PlayArrow,
                         contentDescription = "Play ${playlist.name}",
-                        tint = Color.White
+                        tint = TextPrimary
                     )
                 }
             }
@@ -667,7 +743,7 @@ private fun CreatePlaylistDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = DeepIndigo,
+        containerColor = LightSheetSurface,
         titleContentColor = TextPrimary,
         textContentColor = TextSecondary,
         title = {
@@ -685,10 +761,10 @@ private fun CreatePlaylistDialog(
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = SonaraCoral,
-                        unfocusedBorderColor = GlassBorder,
+                        unfocusedBorderColor = GlassBorderSubtle,
                         focusedTextColor = TextPrimary,
                         unfocusedTextColor = TextPrimary,
-                        focusedLabelColor = CoralGlow,
+                        focusedLabelColor = SonaraCoral,
                         unfocusedLabelColor = TextMuted
                     ),
                     modifier = Modifier
@@ -702,10 +778,10 @@ private fun CreatePlaylistDialog(
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = SonaraCoral,
-                        unfocusedBorderColor = GlassBorder,
+                        unfocusedBorderColor = GlassBorderSubtle,
                         focusedTextColor = TextPrimary,
                         unfocusedTextColor = TextPrimary,
-                        focusedLabelColor = CoralGlow,
+                        focusedLabelColor = SonaraCoral,
                         unfocusedLabelColor = TextMuted
                     ),
                     modifier = Modifier.fillMaxWidth()
@@ -725,7 +801,7 @@ private fun CreatePlaylistDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(if (checked) Color(0x33FF7A45) else Color(0x16FFFFFF))
+                                .background(if (checked) Color(0x28FF6D38) else Color(0x0E1E1B4B))
                                 .clickable {
                                     if (checked) selectedIds.remove(song.id) else selectedIds.add(song.id)
                                 }

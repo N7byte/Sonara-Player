@@ -20,10 +20,25 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun initialPlaylists_arePopulatedWithValidSongIds() {
-        val playlists = SonaraCatalog.initialPlaylists(now = 1_000_000L)
-        assertEquals(3, playlists.size)
-        assertTrue(playlists.all { it.songIds.isNotEmpty() && it.name.isNotBlank() })
+    fun sonaraCatalog_hasZeroDemoSongsAndPlaylists() {
+        assertTrue(SonaraCatalog.initialSongs().isEmpty())
+        assertTrue(SonaraCatalog.initialPlaylists().isEmpty())
+    }
+
+    @Test
+    fun waveformGenerator_producesValidNormalizedPeaks() {
+        val peaks = SonaraCatalog.generateWaveformPeaks("device_123_sample_mp3")
+        assertEquals(56, peaks.size)
+        assertTrue(peaks.all { it in 0.20f..1.0f })
+    }
+
+    @Test
+    fun inferCategory_matchesKeywordsCorrectly() {
+        assertEquals(SongCategory.CHILL, SonaraCatalog.inferCategory("Midnight Lofi", "A", "B"))
+        assertEquals(SongCategory.WORKOUT, SonaraCatalog.inferCategory("Gym Phonk", "A", "B"))
+        assertEquals(SongCategory.PARTY, SonaraCatalog.inferCategory("Club Remix DJ", "A", "B"))
+        assertEquals(SongCategory.FOCUS, SonaraCatalog.inferCategory("Ambient Piano Study", "A", "B"))
+        assertEquals(SongCategory.POP, SonaraCatalog.inferCategory("Kesariya", "Arijit", "Single"))
     }
 
     @Test
@@ -41,11 +56,5 @@ class ExampleUnitTest {
         assertEquals(RepeatMode.ALL, order[(order.indexOf(RepeatMode.OFF) + 1) % order.size])
         assertEquals(RepeatMode.ONE, order[(order.indexOf(RepeatMode.ALL) + 1) % order.size])
         assertEquals(RepeatMode.OFF, order[(order.indexOf(RepeatMode.ONE) + 1) % order.size])
-    }
-
-    @Test
-    fun songCategories_containAllExpectedMoods() {
-        val labels = SongCategory.entries.map { it.label }
-        assertEquals(listOf("All", "Pop", "Chill", "Workout", "Party", "Focus"), labels)
     }
 }

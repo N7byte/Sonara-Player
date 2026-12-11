@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -50,11 +49,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.theme.CoralGlow
-import com.example.ui.theme.DeepIndigo
 import com.example.ui.theme.ElectricLavender
-import com.example.ui.theme.MidnightIndigo
+import com.example.ui.theme.LightLavenderBase
+import com.example.ui.theme.LightMistTop
+import com.example.ui.theme.LightPeachWash
 import com.example.ui.theme.SonaraCoral
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.TextPrimary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -134,18 +134,18 @@ fun SonaraSplashScreen(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(DeepIndigo, Color(0xFF16123E), MidnightIndigo)
+                    colors = listOf(LightMistTop, LightLavenderBase, LightPeachWash)
                 )
             ),
         contentAlignment = Alignment.Center
     ) {
-        // Ambient background aurora + particles
+        // Luminous Light-Mode aura & sonic shockwave ripples
         Canvas(modifier = Modifier.fillMaxSize()) {
             val bloomRadius = size.minDimension * (0.36f + 0.14f * burstIntensity.value)
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        SonaraCoral.copy(alpha = 0.36f * logoAlpha.value),
+                        SonaraCoral.copy(alpha = 0.28f * logoAlpha.value),
                         ElectricLavender.copy(alpha = 0.18f * logoAlpha.value),
                         Color.Transparent
                     ),
@@ -156,10 +156,9 @@ fun SonaraSplashScreen(
                 center = center
             )
 
-            // Sonic shockwave ripples radiating from center
             val wave1R = 50.dp.toPx() + 210.dp.toPx() * shockwave.value
             drawCircle(
-                color = CoralGlow.copy(alpha = (1f - shockwave.value) * 0.55f),
+                color = SonaraCoral.copy(alpha = (1f - shockwave.value) * 0.45f),
                 radius = wave1R,
                 center = center,
                 style = Stroke(width = 2.5.dp.toPx())
@@ -168,7 +167,7 @@ fun SonaraSplashScreen(
             if (wave2Progress > 0f) {
                 val wave2R = 50.dp.toPx() + 185.dp.toPx() * wave2Progress
                 drawCircle(
-                    color = ElectricLavender.copy(alpha = (1f - wave2Progress) * 0.40f),
+                    color = ElectricLavender.copy(alpha = (1f - wave2Progress) * 0.35f),
                     radius = wave2R,
                     center = center,
                     style = Stroke(width = 1.8.dp.toPx())
@@ -180,7 +179,6 @@ fun SonaraSplashScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // Centerpiece: 36-bar 360° equalizer crown + counter-rotating orbital arcs + Sonara Emblem
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.size(250.dp)
@@ -190,7 +188,6 @@ fun SonaraSplashScreen(
                     val cy = size.height / 2f
                     val logoR = 62.dp.toPx() * logoScale.value
 
-                    // Counter-rotating orbital light arcs
                     val arc1R = logoR + 14.dp.toPx()
                     drawArc(
                         brush = Brush.sweepGradient(
@@ -215,7 +212,6 @@ fun SonaraSplashScreen(
                         style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
                     )
 
-                    // 360-degree circular equalizer burst
                     val barCount = 36
                     val innerR = logoR + 22.dp.toPx()
                     for (i in 0 until barCount) {
@@ -247,10 +243,10 @@ fun SonaraSplashScreen(
                         .size(116.dp)
                         .scale(logoScale.value)
                         .alpha(logoAlpha.value)
-                        .shadow(24.dp, CircleShape, ambientColor = SonaraCoral, spotColor = SonaraCoral)
+                        .shadow(22.dp, CircleShape, ambientColor = SonaraCoral, spotColor = SonaraCoral)
                         .clip(CircleShape)
                         .background(Color(0xFF1E1B48))
-                        .border(1.5.dp, Color(0x66FFFFFF), CircleShape),
+                        .border(2.dp, Color.White, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
@@ -270,7 +266,7 @@ fun SonaraSplashScreen(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = spacing
                 ),
-                color = Color.White,
+                color = TextPrimary,
                 modifier = Modifier.alpha(titleProgress.value)
             )
 
@@ -282,7 +278,7 @@ fun SonaraSplashScreen(
                 style = MaterialTheme.typography.titleMedium.copy(
                     letterSpacing = 1.2.sp
                 ),
-                color = CoralGlow.copy(alpha = 0.95f),
+                color = SonaraCoral,
                 modifier = Modifier
                     .offset { IntOffset(0, tagOffsetY) }
                     .alpha(taglineProgress.value)

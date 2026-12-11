@@ -82,6 +82,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -105,10 +106,11 @@ import com.example.ui.components.SongArtworkImage
 import com.example.ui.components.WaveformSeekbar
 import com.example.ui.components.formatDurationMs
 import com.example.ui.theme.CoralGlow
-import com.example.ui.theme.DeepIndigo
 import com.example.ui.theme.ElectricLavender
 import com.example.ui.theme.GlassBorder
-import com.example.ui.theme.MidnightIndigo
+import com.example.ui.theme.GlassBorderSubtle
+import com.example.ui.theme.LightMistTop
+import com.example.ui.theme.LightSheetSurface
 import com.example.ui.theme.SonaraCoral
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
@@ -181,7 +183,7 @@ fun NowPlayingScreen(
                 scaleY = s
                 alpha = 1f - p * 0.35f
             }
-            .background(MidnightIndigo)
+            .background(LightMistTop)
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onVerticalDrag = { change, dragAmount ->
@@ -215,32 +217,34 @@ fun NowPlayingScreen(
                 )
             }
     ) {
-        // Rich blurred album-art color wash
+        // Soft blurred album-art color wash on Light Mode canvas
         val artModel: Any = song.artworkUri ?: song.artworkResId ?: R.drawable.img_cover_dreamy_1796965741397
+        val fallbackPainter = painterResource(id = R.drawable.img_cover_dreamy_1796965741397)
         AsyncImage(
             model = ImageRequest.Builder(context).data(artModel).crossfade(350).build(),
+            placeholder = fallbackPainter,
+            error = fallbackPainter,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
-                .blur(54.dp)
-                .alpha(0.56f)
+                .blur(62.dp)
+                .alpha(0.28f)
         )
         AtmosphericBackdrop(
             palette = palette,
             tickerFlow = tickerFlow,
-            modifier = Modifier.alpha(0.70f)
+            modifier = Modifier.alpha(0.84f)
         )
-        // Subtle vignette for crisp typography contrast
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color(0x440E0C28),
-                            Color(0x180E0C28),
-                            Color(0xAA0E0C28)
+                            Color(0x55FAF8FF),
+                            Color(0x28F4F1FF),
+                            Color(0xA6FFF3EB)
                         )
                     )
                 )
@@ -287,7 +291,7 @@ fun NowPlayingScreen(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.4.sp
                         ),
-                        color = CoralGlow
+                        color = SonaraCoral
                     )
                     Text(
                         text = song.album,
@@ -350,7 +354,7 @@ fun NowPlayingScreen(
                     Text(
                         text = song.title,
                         style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White,
+                        color = TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -452,7 +456,6 @@ fun NowPlayingScreen(
                     }
                 }
 
-                // Glowing Play/Pause Glass Halo Orb
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.size(90.dp)
@@ -469,7 +472,7 @@ fun NowPlayingScreen(
                         },
                         shape = CircleShape,
                         color = SonaraCoral,
-                        shadowElevation = 20.dp,
+                        shadowElevation = 18.dp,
                         modifier = Modifier
                             .size(72.dp)
                             .testTag("now_playing_play_pause_button")
@@ -548,7 +551,6 @@ fun NowPlayingScreen(
             // Frosted Utility Dock (Sound FX / EQ + Queue)
             FrostedGlassCard(
                 shape = RoundedCornerShape(22.dp),
-                tintAlpha = 0.22f,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -561,8 +563,8 @@ fun NowPlayingScreen(
                     Surface(
                         onClick = { showSoundPresetSheet = true },
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0x28FFFFFF),
-                        border = BorderStroke(1.dp, Color(0x36FFFFFF)),
+                        color = Color(0x9EFFFFFF),
+                        border = BorderStroke(1.dp, GlassBorderSubtle),
                         modifier = Modifier.testTag("now_playing_sound_fx_button")
                     ) {
                         Row(
@@ -572,7 +574,7 @@ fun NowPlayingScreen(
                             Icon(
                                 imageVector = Icons.Filled.Equalizer,
                                 contentDescription = "Sound FX Presets",
-                                tint = CoralGlow,
+                                tint = SonaraCoral,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -587,8 +589,8 @@ fun NowPlayingScreen(
                     Surface(
                         onClick = { showQueueSheet = true },
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0x28FFFFFF),
-                        border = BorderStroke(1.dp, Color(0x36FFFFFF)),
+                        color = Color(0x9EFFFFFF),
+                        border = BorderStroke(1.dp, GlassBorderSubtle),
                         modifier = Modifier.testTag("now_playing_queue_button")
                     ) {
                         Row(
@@ -617,7 +619,7 @@ fun NowPlayingScreen(
     if (showSoundPresetSheet) {
         ModalBottomSheet(
             onDismissRequest = { showSoundPresetSheet = false },
-            containerColor = DeepIndigo,
+            containerColor = LightSheetSurface,
             contentColor = TextPrimary
         ) {
             Column(
@@ -637,7 +639,6 @@ fun NowPlayingScreen(
                     color = TextSecondary
                 )
 
-                // Live curve preview
                 FrostedGlassCard(
                     shape = RoundedCornerShape(20.dp),
                     modifier = Modifier
@@ -662,7 +663,7 @@ fun NowPlayingScreen(
                             }
                         }
                         drawLine(
-                            color = Color(0x28FFFFFF),
+                            color = Color(0x281E1B4B),
                             start = Offset(0f, midY),
                             end = Offset(size.width, midY),
                             strokeWidth = 1.dp.toPx()
@@ -703,7 +704,7 @@ fun NowPlayingScreen(
                                 Text(
                                     text = preset.label,
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = if (selected) CoralGlow else TextPrimary
+                                    color = if (selected) SonaraCoral else TextPrimary
                                 )
                                 Text(
                                     text = preset.subtitle,
@@ -727,7 +728,7 @@ fun NowPlayingScreen(
     if (showQueueSheet) {
         ModalBottomSheet(
             onDismissRequest = { showQueueSheet = false },
-            containerColor = DeepIndigo,
+            containerColor = LightSheetSurface,
             contentColor = TextPrimary
         ) {
             Column(
@@ -767,7 +768,7 @@ fun NowPlayingScreen(
     if (showAddPlaylistSheet) {
         ModalBottomSheet(
             onDismissRequest = { showAddPlaylistSheet = false },
-            containerColor = DeepIndigo,
+            containerColor = LightSheetSurface,
             contentColor = TextPrimary
         ) {
             Column(
@@ -826,7 +827,7 @@ fun NowPlayingScreen(
                                     Icon(
                                         imageVector = Icons.Filled.PlaylistAdd,
                                         contentDescription = "Add to ${pl.name}",
-                                        tint = CoralGlow
+                                        tint = SonaraCoral
                                     )
                                 }
                             }
@@ -868,12 +869,12 @@ private fun BassPulseArtwork(
                 scaleY = s
             }
             .shadow(
-                elevation = 32.dp,
+                elevation = 28.dp,
                 shape = RoundedCornerShape(34.dp),
                 ambientColor = glowColor,
                 spotColor = glowColor
             )
-            .border(1.5.dp, Color(0x66FFFFFF), RoundedCornerShape(34.dp))
+            .border(2.dp, Color.White, RoundedCornerShape(34.dp))
     )
 }
 
@@ -898,13 +899,13 @@ private fun NowPlayingTimeRow(
         )
         Surface(
             shape = RoundedCornerShape(50),
-            color = Color(0x22FFFFFF),
-            border = BorderStroke(1.dp, Color(0x30FFFFFF))
+            color = Color(0xAAFFFFFF),
+            border = BorderStroke(1.dp, GlassBorder)
         ) {
             Text(
                 text = "$bpm BPM • HI-FI",
                 style = MaterialTheme.typography.labelSmall,
-                color = CoralGlow,
+                color = SonaraCoral,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
             )
         }
@@ -941,12 +942,12 @@ private fun PlayOrbBassHalo(
             .background(
                 Brush.radialGradient(
                     listOf(
-                        accentColor.copy(alpha = 0.45f),
-                        Color(0x28FFFFFF),
+                        accentColor.copy(alpha = 0.35f),
+                        Color(0x44FFFFFF),
                         Color.Transparent
                     )
                 )
             )
-            .border(1.5.dp, Color(0x55FFFFFF), CircleShape)
+            .border(1.5.dp, Color.White, CircleShape)
     )
 }

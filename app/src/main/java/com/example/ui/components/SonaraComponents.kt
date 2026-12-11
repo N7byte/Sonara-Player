@@ -79,6 +79,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -94,8 +95,11 @@ import com.example.domain.model.DynamicPaletteColors
 import com.example.domain.model.PlaybackTickerState
 import com.example.domain.model.Song
 import com.example.ui.theme.CoralGlow
+import com.example.ui.theme.DeepIndigo
 import com.example.ui.theme.ElectricLavender
-import com.example.ui.theme.MidnightIndigo
+import com.example.ui.theme.LightLavenderBase
+import com.example.ui.theme.LightMistTop
+import com.example.ui.theme.LightPeachWash
 import com.example.ui.theme.SonaraCoral
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -123,7 +127,7 @@ fun AtmosphericBackdrop(
         animationSpec = tween(750, easing = FastOutSlowInEasing),
         label = "secondaryGlow"
     )
-    val deepBase by animateColorAsState(
+    val softMid by animateColorAsState(
         targetValue = palette.deepBackdrop,
         animationSpec = tween(750, easing = FastOutSlowInEasing),
         label = "deepBase"
@@ -146,59 +150,60 @@ fun AtmosphericBackdrop(
         drawRect(
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xFF1A1648),
-                    deepBase,
-                    MidnightIndigo
+                    LightMistTop,
+                    softMid,
+                    LightLavenderBase,
+                    LightPeachWash
                 )
             )
         )
 
         val bassEnergy = ticker.bassEnergy
-        val pulseBoost = 1f + bassEnergy * 0.22f
+        val pulseBoost = 1f + bassEnergy * 0.20f
         val orb1Center = Offset(
-            x = size.width * (0.82f + 0.08f * cos(drift)),
+            x = size.width * (0.84f + 0.08f * cos(drift)),
             y = size.height * (0.14f + 0.05f * sin(drift))
         )
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    primaryGlow.copy(alpha = (0.42f + bassEnergy * 0.16f).coerceIn(0f, 0.62f)),
-                    primaryGlow.copy(alpha = 0.12f),
+                    primaryGlow.copy(alpha = (0.30f + bassEnergy * 0.14f).coerceIn(0f, 0.48f)),
+                    primaryGlow.copy(alpha = 0.08f),
                     Color.Transparent
                 ),
                 center = orb1Center,
-                radius = size.width * 0.90f * pulseBoost
+                radius = size.width * 0.88f * pulseBoost
             ),
-            radius = size.width * 0.90f * pulseBoost,
+            radius = size.width * 0.88f * pulseBoost,
             center = orb1Center
         )
 
         val orb2Center = Offset(
-            x = size.width * (0.14f + 0.06f * sin(drift * 0.8f)),
-            y = size.height * (0.48f + 0.06f * cos(drift * 0.8f))
+            x = size.width * (0.12f + 0.06f * sin(drift * 0.8f)),
+            y = size.height * (0.46f + 0.06f * cos(drift * 0.8f))
         )
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    ElectricLavender.copy(alpha = 0.28f + bassEnergy * 0.09f),
+                    ElectricLavender.copy(alpha = 0.24f + bassEnergy * 0.08f),
                     secondaryGlow.copy(alpha = 0.10f),
                     Color.Transparent
                 ),
                 center = orb2Center,
-                radius = size.width * 0.82f * pulseBoost
+                radius = size.width * 0.84f * pulseBoost
             ),
-            radius = size.width * 0.82f * pulseBoost,
+            radius = size.width * 0.84f * pulseBoost,
             center = orb2Center
         )
 
         val orb3Center = Offset(
-            x = size.width * (0.70f - 0.08f * cos(drift * 1.2f)),
+            x = size.width * (0.72f - 0.08f * cos(drift * 1.2f)),
             y = size.height * (0.86f + 0.04f * sin(drift))
         )
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    secondaryGlow.copy(alpha = 0.34f + bassEnergy * 0.12f),
+                    CoralGlow.copy(alpha = 0.24f + bassEnergy * 0.10f),
                     Color.Transparent
                 ),
                 center = orb3Center,
@@ -215,28 +220,26 @@ fun FrostedGlassCard(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(24.dp),
     glowColor: Color? = null,
-    tintAlpha: Float = 0.20f,
+    tintAlpha: Float = 0.72f,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val topAlpha = (tintAlpha + 0.56f).coerceIn(0.68f, 0.92f)
+    val midAlpha = (tintAlpha + 0.44f).coerceIn(0.56f, 0.82f)
     val cardModifier = modifier
-        .then(
-            if (glowColor != null) {
-                Modifier.shadow(
-                    elevation = 20.dp,
-                    shape = shape,
-                    ambientColor = glowColor.copy(alpha = 0.42f),
-                    spotColor = glowColor.copy(alpha = 0.52f)
-                )
-            } else Modifier
+        .shadow(
+            elevation = if (glowColor != null) 16.dp else 10.dp,
+            shape = shape,
+            ambientColor = (glowColor ?: DeepIndigo).copy(alpha = if (glowColor != null) 0.28f else 0.12f),
+            spotColor = (glowColor ?: DeepIndigo).copy(alpha = if (glowColor != null) 0.32f else 0.14f)
         )
         .clip(shape)
         .background(
             brush = Brush.linearGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = tintAlpha + 0.08f),
-                    Color(0xFF8B7CFF).copy(alpha = 0.10f),
-                    Color.White.copy(alpha = tintAlpha * 0.45f)
+                    Color.White.copy(alpha = topAlpha),
+                    Color(0xFFF5F2FF).copy(alpha = midAlpha),
+                    Color.White.copy(alpha = topAlpha * 0.92f)
                 )
             )
         )
@@ -244,9 +247,9 @@ fun FrostedGlassCard(
             width = 1.dp,
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    Color(0x60FFFFFF),
-                    Color(0x20FFFFFF),
-                    Color(0x10FFFFFF)
+                    Color(0xF5FFFFFF),
+                    Color(0xA6FFFFFF),
+                    Color(0x55FFFFFF)
                 )
             ),
             shape = shape
@@ -268,14 +271,17 @@ fun SongArtworkImage(
 ) {
     val context = LocalContext.current
     val model: Any = artworkUri ?: artworkResId ?: R.drawable.img_cover_dreamy_1796965741397
+    val fallbackPainter = painterResource(id = R.drawable.img_cover_dreamy_1796965741397)
     val request = remember(model) {
         ImageRequest.Builder(context)
             .data(model)
-            .crossfade(280)
+            .crossfade(260)
             .build()
     }
     AsyncImage(
         model = request,
+        placeholder = fallbackPainter,
+        error = fallbackPainter,
         contentDescription = contentDescription,
         contentScale = ContentScale.Crop,
         modifier = modifier.clip(RoundedCornerShape(cornerRadius))
@@ -337,12 +343,11 @@ fun HarmonicAuraHalo(
         val bassEnergy = ticker.bassEnergy * playIntensity
         val activeBreathe = 1f + (breathe - 1f) * playIntensity
 
-        // Outer soft luminous radial bloom
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    animatedPrimary.copy(alpha = 0.34f + bassEnergy * 0.28f),
-                    animatedSecondary.copy(alpha = 0.16f + bassEnergy * 0.14f),
+                    animatedPrimary.copy(alpha = 0.28f + bassEnergy * 0.24f),
+                    animatedSecondary.copy(alpha = 0.14f + bassEnergy * 0.12f),
                     Color.Transparent
                 ),
                 center = Offset(cx, cy),
@@ -352,23 +357,21 @@ fun HarmonicAuraHalo(
             center = Offset(cx, cy)
         )
 
-        // Concentric harmonic ripple rings
         val ring1Radius = baseRadius * (1.07f + bassEnergy * 0.09f) * activeBreathe
         drawCircle(
-            color = animatedPrimary.copy(alpha = 0.18f + (0.18f + bassEnergy * 0.28f) * playIntensity),
+            color = animatedPrimary.copy(alpha = 0.22f + (0.20f + bassEnergy * 0.24f) * playIntensity),
             radius = ring1Radius,
             center = Offset(cx, cy),
-            style = Stroke(width = 1.5.dp.toPx())
+            style = Stroke(width = 1.6.dp.toPx())
         )
         val ring2Radius = baseRadius * (1.16f + bassEnergy * 0.12f)
         drawCircle(
-            color = animatedSecondary.copy(alpha = 0.10f + (0.14f + bassEnergy * 0.22f) * playIntensity),
+            color = animatedSecondary.copy(alpha = 0.14f + (0.16f + bassEnergy * 0.20f) * playIntensity),
             radius = ring2Radius,
             center = Offset(cx, cy),
-            style = Stroke(width = 1.dp.toPx())
+            style = Stroke(width = 1.2.dp.toPx())
         )
 
-        // Delicate radial audio spectrum rays around the album aura
         val rayCount = 48
         val safePeaks = if (peaks.isNotEmpty()) peaks else List(rayCount) { 0.5f }
         for (i in 0 until rayCount) {
@@ -381,9 +384,9 @@ fun HarmonicAuraHalo(
             val outerR = innerR + (6.dp.toPx() + 18.dp.toPx() * dynamicWave)
             val start = Offset(cx + innerR * cos(angle), cy + innerR * sin(angle))
             val end = Offset(cx + outerR * cos(angle), cy + outerR * sin(angle))
-            val rayColor = if (i % 2 == 0) animatedPrimary else CoralGlow
+            val rayColor = if (i % 2 == 0) animatedPrimary else SonaraCoral
             drawLine(
-                color = rayColor.copy(alpha = 0.22f + 0.35f * playIntensity),
+                color = rayColor.copy(alpha = 0.26f + 0.38f * playIntensity),
                 start = start,
                 end = end,
                 strokeWidth = 2.2.dp.toPx(),
@@ -508,9 +511,9 @@ fun WaveformSeekbar(
                     val top = centerY - barH / 2f
 
                     val barColor = when {
-                        distanceToHead < 0.022f -> Color.White
+                        distanceToHead < 0.022f -> DeepIndigo
                         isPlayed -> animatedAccent
-                        else -> Color(0x46FFFFFF)
+                        else -> Color(0x331E1B4B)
                     }
 
                     if (isPlayed && playMix > 0.05f) {
@@ -533,13 +536,18 @@ fun WaveformSeekbar(
                 // Glowing playhead cursor
                 val headX = (activeProgress * size.width).coerceIn(4.dp.toPx(), size.width - 4.dp.toPx())
                 drawCircle(
-                    color = animatedAccent.copy(alpha = 0.45f),
-                    radius = 8.dp.toPx() * headGlowScale,
+                    color = animatedAccent.copy(alpha = 0.38f),
+                    radius = 9.dp.toPx() * headGlowScale,
                     center = Offset(headX, centerY)
                 )
                 drawCircle(
                     color = Color.White,
-                    radius = 4.dp.toPx() * (0.95f + (headGlowScale - 1f) * 0.7f),
+                    radius = 4.5.dp.toPx() * (0.95f + (headGlowScale - 1f) * 0.6f),
+                    center = Offset(headX, centerY)
+                )
+                drawCircle(
+                    color = animatedAccent,
+                    radius = 2.4.dp.toPx(),
                     center = Offset(headX, centerY)
                 )
             }
@@ -550,7 +558,7 @@ fun WaveformSeekbar(
                     .roundToInt()
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = Color(0xEE1E1B4B),
+                    color = DeepIndigo,
                     border = androidx.compose.foundation.BorderStroke(1.dp, CoralGlow),
                     shadowElevation = 8.dp,
                     modifier = Modifier
@@ -635,7 +643,7 @@ fun MiniPlayerBar(
             },
         shape = RoundedCornerShape(24.dp),
         glowColor = palette.primaryGlow,
-        tintAlpha = 0.24f,
+        tintAlpha = 0.34f,
         onClick = onOpenNowPlaying
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -666,7 +674,7 @@ fun MiniPlayerBar(
                         if (isPlaying) {
                             EqualizerMiniBars(
                                 isPlaying = true,
-                                tint = CoralGlow,
+                                tint = SonaraCoral,
                                 modifier = Modifier.padding(end = 6.dp)
                             )
                         }
@@ -717,7 +725,7 @@ fun MiniPlayerBar(
                     },
                     shape = CircleShape,
                     color = SonaraCoral,
-                    shadowElevation = 10.dp,
+                    shadowElevation = 8.dp,
                     modifier = Modifier
                         .size(48.dp)
                         .testTag("mini_play_pause_button")
@@ -764,7 +772,7 @@ private fun MiniArtworkBassGlow(
                 val s = 1f + ticker.bassEnergy * 0.14f
                 scaleX = s
                 scaleY = s
-                alpha = 0.30f + ticker.bassEnergy * 0.25f
+                alpha = 0.28f + ticker.bassEnergy * 0.24f
             }
             .clip(RoundedCornerShape(16.dp))
             .background(glowColor)
@@ -783,7 +791,7 @@ private fun MiniProgressStrip(tickerFlow: StateFlow<PlaybackTickerState>) {
             .fillMaxWidth()
             .height(3.dp)
     ) {
-        drawRect(color = Color(0x22FFFFFF))
+        drawRect(color = Color(0x1E1E1B4B))
         if (progress > 0f) {
             drawRect(
                 brush = Brush.horizontalGradient(

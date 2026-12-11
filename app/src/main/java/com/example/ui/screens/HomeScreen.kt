@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -39,20 +40,29 @@ import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,12 +73,12 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -84,10 +94,12 @@ import com.example.ui.components.formatDurationMs
 import com.example.ui.theme.CoralGlow
 import com.example.ui.theme.ElectricLavender
 import com.example.ui.theme.GlassBorder
+import com.example.ui.theme.GlassBorderSubtle
 import com.example.ui.theme.SonaraCoral
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.absoluteValue
 
 @Composable
@@ -99,6 +111,8 @@ fun HomeScreen(
     songsToDisplay: List<Song>,
     currentPlayingSongId: String?,
     isPlaying: Boolean,
+    hasAudioPermission: Boolean,
+    isScanningDevice: Boolean,
     bottomContentPadding: Dp,
     onSearchQueryChange: (String) -> Unit,
     onSelectCategory: (SongCategory) -> Unit,
@@ -106,15 +120,29 @@ fun HomeScreen(
     onTogglePlayPause: () -> Unit,
     onToggleLike: (Song) -> Unit,
     onImportAudioClick: () -> Unit,
+    onRequestAudioPermission: () -> Unit,
+    onRescanDeviceMusic: () -> Unit,
+    onScrollingChanged: (Boolean) -> Unit,
     logoHeroModifier: Modifier = Modifier
 ) {
     val haptics = LocalHapticFeedback.current
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }
+            .distinctUntilChanged()
+            .collect { scrolling -> onScrollingChanged(scrolling) }
+    }
+    DisposableEffect(Unit) {
+        onDispose { onScrollingChanged(false) }
+    }
 
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 680.dp),
@@ -137,10 +165,10 @@ fun HomeScreen(
                         Box(
                             modifier = logoHeroModifier
                                 .size(48.dp)
-                                .shadow(12.dp, CircleShape, ambientColor = SonaraCoral, spotColor = SonaraCoral)
+                                .shadow(10.dp, CircleShape, ambientColor = SonaraCoral, spotColor = SonaraCoral)
                                 .clip(CircleShape)
                                 .background(Color(0xFF1E1B48))
-                                .border(1.2.dp, Color(0x55FFFFFF), CircleShape),
+                                .border(1.5.dp, Color.White, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Image(
@@ -164,24 +192,46 @@ fun HomeScreen(
                         }
                     }
 
-                    FrostedGlassCard(
-                        shape = CircleShape,
-                        tintAlpha = 0.24f,
-                        onClick = onImportAudioClick,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("home_import_audio_button")
-                    ) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (hasAudioPermission) {
+                            FrostedGlassCard(
+                                shape = CircleShape,
+                                onClick = onRescanDeviceMusic,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("home_rescan_button")
+                            ) {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Refresh,
+                                        contentDescription = stringResource(R.string.rescan_music),
+                                        tint = ElectricLavender,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                        }
+                        FrostedGlassCard(
+                            shape = CircleShape,
+                            onClick = onImportAudioClick,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("home_import_audio_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.AudioFile,
-                                contentDescription = stringResource(R.string.import_audio),
-                                tint = CoralGlow,
-                                modifier = Modifier.size(22.dp)
-                            )
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AudioFile,
+                                    contentDescription = stringResource(R.string.import_audio),
+                                    tint = SonaraCoral,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -195,7 +245,7 @@ fun HomeScreen(
                 )
             }
 
-            // Swipeable Today's Pick Hero Carousel
+            // Swipeable Today's Pick Hero Carousel (when device MP3s exist)
             if (featuredSongs.isNotEmpty() && searchQuery.isBlank() && selectedCategory == SongCategory.ALL) {
                 item(key = "todays_pick_carousel") {
                     TodaysPickCarousel(
@@ -245,10 +295,13 @@ fun HomeScreen(
 
             // Section Title
             item(key = "section_header") {
-                val sectionTitle = if (searchQuery.isNotBlank() || selectedCategory != SongCategory.ALL) {
-                    "Matching Tracks (${songsToDisplay.size})"
-                } else {
-                    stringResource(R.string.recently_played)
+                val sectionTitle = when {
+                    searchQuery.isNotBlank() || selectedCategory != SongCategory.ALL ->
+                        "Matching Tracks (${songsToDisplay.size})"
+                    songsToDisplay.isNotEmpty() ->
+                        "${stringResource(R.string.recently_played)} (${songsToDisplay.size})"
+                    else ->
+                        stringResource(R.string.recently_played)
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -277,36 +330,17 @@ fun HomeScreen(
                 }
             }
 
-            // Songs List
+            // Songs List or Permission / Empty State
             if (songsToDisplay.isEmpty()) {
                 item(key = "empty_state") {
-                    FrostedGlassCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(28.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.MusicNote,
-                                contentDescription = null,
-                                tint = ElectricLavender,
-                                modifier = Modifier.size(36.dp)
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Text(
-                                text = "No matching tracks found",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = TextPrimary
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "Try another mood chip or import audio from your device",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary
-                            )
-                        }
-                    }
+                    DeviceMusicEmptyCard(
+                        hasAudioPermission = hasAudioPermission,
+                        isScanning = isScanningDevice,
+                        isFiltering = searchQuery.isNotBlank() || selectedCategory != SongCategory.ALL,
+                        onRequestAudioPermission = onRequestAudioPermission,
+                        onRescanDeviceMusic = onRescanDeviceMusic,
+                        onImportAudioClick = onImportAudioClick
+                    )
                 }
             } else {
                 items(songsToDisplay, key = { it.id }) { song ->
@@ -335,13 +369,101 @@ fun HomeScreen(
 }
 
 @Composable
+fun DeviceMusicEmptyCard(
+    hasAudioPermission: Boolean,
+    isScanning: Boolean,
+    isFiltering: Boolean,
+    onRequestAudioPermission: () -> Unit,
+    onRescanDeviceMusic: () -> Unit,
+    onImportAudioClick: () -> Unit
+) {
+    FrostedGlassCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(SonaraCoral.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (!hasAudioPermission) Icons.Filled.FolderOpen else Icons.Filled.LibraryMusic,
+                    contentDescription = null,
+                    tint = SonaraCoral,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = when {
+                    isFiltering -> "No matching tracks found"
+                    !hasAudioPermission -> "Access Your Phone Music"
+                    isScanning -> "Scanning Phone MP3s…"
+                    else -> "No MP3 Files Found Yet"
+                },
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = TextPrimary,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = when {
+                    isFiltering -> "Try another category chip or search term"
+                    !hasAudioPermission -> "Allow audio access so Sonara can automatically load all MP3 and music files from your phone."
+                    isScanning -> "Looking through your device audio folders…"
+                    else -> "No MP3 files detected on device storage yet. You can rescan or pick an audio file manually."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary,
+                textAlign = TextAlign.Center
+            )
+            if (!isFiltering && !isScanning) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (!hasAudioPermission) {
+                        Button(
+                            onClick = onRequestAudioPermission,
+                            colors = ButtonDefaults.buttonColors(containerColor = SonaraCoral),
+                            modifier = Modifier.testTag("grant_audio_permission_button")
+                        ) {
+                            Text(stringResource(R.string.grant_audio_access))
+                        }
+                    } else {
+                        Button(
+                            onClick = onRescanDeviceMusic,
+                            colors = ButtonDefaults.buttonColors(containerColor = SonaraCoral),
+                            modifier = Modifier.testTag("rescan_music_button")
+                        ) {
+                            Text("Rescan")
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onImportAudioClick,
+                        border = BorderStroke(1.dp, GlassBorderSubtle)
+                    ) {
+                        Text("Pick File", color = TextPrimary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun FrostedSearchBar(
     query: String,
     onQueryChange: (String) -> Unit
 ) {
     FrostedGlassCard(
         shape = RoundedCornerShape(22.dp),
-        tintAlpha = 0.22f,
         modifier = Modifier
             .fillMaxWidth()
             .height(54.dp)
@@ -355,7 +477,7 @@ private fun FrostedSearchBar(
             Icon(
                 imageVector = Icons.Filled.Search,
                 contentDescription = "Search",
-                tint = CoralGlow,
+                tint = SonaraCoral,
                 modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(12.dp))
@@ -444,9 +566,9 @@ private fun TodaysPickCarousel(
                             .background(
                                 Brush.linearGradient(
                                     colors = listOf(
-                                        Color(0xDE100D2E),
-                                        Color(0x8A1E1B4B),
-                                        Color(0x3DFF7A45)
+                                        Color(0xD617143A),
+                                        Color(0x88241E5C),
+                                        Color(0x3DFF6D38)
                                     )
                                 )
                             )
@@ -464,8 +586,8 @@ private fun TodaysPickCarousel(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = Color(0x38FFFFFF),
-                                border = BorderStroke(1.dp, Color(0x55FFFFFF))
+                                color = Color(0x42FFFFFF),
+                                border = BorderStroke(1.dp, Color(0x66FFFFFF))
                             ) {
                                 Text(
                                     text = if (page == 0) stringResource(R.string.todays_pick).uppercase() else "${song.category.label.uppercase()} MIX",
@@ -473,7 +595,7 @@ private fun TodaysPickCarousel(
                                         fontWeight = FontWeight.Bold,
                                         letterSpacing = 1.sp
                                     ),
-                                    color = CoralGlow,
+                                    color = Color.White,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                                 )
                             }
@@ -505,9 +627,9 @@ private fun TodaysPickCarousel(
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "${song.artist} • ${song.bpm} BPM • ${formatDurationMs(song.durationMs)}",
+                                    text = "${song.artist} • ${formatDurationMs(song.durationMs)}",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary,
+                                    color = Color(0xFFE2E8F0),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -542,7 +664,6 @@ private fun TodaysPickCarousel(
             }
         }
 
-        // Smooth Page Indicator Dots
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,
@@ -556,7 +677,7 @@ private fun TodaysPickCarousel(
                     label = "pagerDotWidth_$index"
                 )
                 val dotColor by animateColorAsState(
-                    targetValue = if (active) SonaraCoral else Color(0x45FFFFFF),
+                    targetValue = if (active) SonaraCoral else Color(0x381E1B4B),
                     animationSpec = tween(250),
                     label = "pagerDotColor_$index"
                 )
@@ -599,7 +720,7 @@ private fun CategoryChipItem(
         label = "chipIconTint"
     )
     val labelTint by animateColorAsState(
-        targetValue = if (selected) CoralGlow else TextSecondary,
+        targetValue = if (selected) SonaraCoral else TextSecondary,
         animationSpec = tween(220),
         label = "chipLabelTint"
     )
@@ -619,22 +740,23 @@ private fun CategoryChipItem(
         Box(
             modifier = Modifier
                 .size(62.dp)
-                .then(
-                    if (selected) {
-                        Modifier.shadow(14.dp, CircleShape, ambientColor = SonaraCoral, spotColor = SonaraCoral)
-                    } else Modifier
+                .shadow(
+                    elevation = if (selected) 12.dp else 4.dp,
+                    shape = CircleShape,
+                    ambientColor = if (selected) SonaraCoral else Color(0x241E1B4B),
+                    spotColor = if (selected) SonaraCoral else Color(0x241E1B4B)
                 )
                 .clip(CircleShape)
                 .background(
                     if (selected) {
                         Brush.linearGradient(listOf(CoralGlow, SonaraCoral))
                     } else {
-                        Brush.linearGradient(listOf(Color(0x32FFFFFF), Color(0x16FFFFFF)))
+                        Brush.linearGradient(listOf(Color(0xEAFFFFFF), Color(0xCCEAE4FF)))
                     }
                 )
                 .border(
                     width = 1.dp,
-                    color = if (selected) Color(0x88FFFFFF) else GlassBorder,
+                    color = if (selected) Color.White else GlassBorder,
                     shape = CircleShape
                 ),
             contentAlignment = Alignment.Center
@@ -666,7 +788,7 @@ fun TrackGlassRow(
     modifier: Modifier = Modifier
 ) {
     val titleTint by animateColorAsState(
-        targetValue = if (isCurrent) CoralGlow else TextPrimary,
+        targetValue = if (isCurrent) SonaraCoral else TextPrimary,
         animationSpec = tween(220),
         label = "rowTitleTint"
     )
@@ -676,15 +798,20 @@ fun TrackGlassRow(
         label = "rowLikeTint"
     )
     val playBgTint by animateColorAsState(
-        targetValue = if (isCurrent) SonaraCoral else Color(0x2EFFFFFF),
+        targetValue = if (isCurrent) SonaraCoral else Color(0x181E1B4B),
         animationSpec = tween(240),
         label = "rowPlayBgTint"
+    )
+    val playIconTint by animateColorAsState(
+        targetValue = if (isCurrent) Color.White else TextPrimary,
+        animationSpec = tween(240),
+        label = "rowPlayIconTint"
     )
 
     FrostedGlassCard(
         shape = RoundedCornerShape(22.dp),
         glowColor = if (isCurrent) SonaraCoral else null,
-        tintAlpha = if (isCurrent) 0.28f else 0.18f,
+        tintAlpha = if (isCurrent) 0.30f else 0.20f,
         onClick = onPlayClick,
         modifier = modifier
             .fillMaxWidth()
@@ -702,7 +829,7 @@ fun TrackGlassRow(
                 contentDescription = "${song.title} cover",
                 modifier = Modifier
                     .size(56.dp)
-                    .shadow(8.dp, RoundedCornerShape(16.dp)),
+                    .shadow(6.dp, RoundedCornerShape(16.dp)),
                 cornerRadius = 16.dp
             )
             Spacer(modifier = Modifier.width(12.dp))
@@ -724,7 +851,7 @@ fun TrackGlassRow(
                 }
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
-                    text = "${song.artist} • ${song.category.label} • ${formatDurationMs(song.durationMs)}",
+                    text = "${song.artist} • ${formatDurationMs(song.durationMs)}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary,
                     maxLines = 1,
@@ -755,7 +882,7 @@ fun TrackGlassRow(
                     Icon(
                         imageVector = if (isCurrent && isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         contentDescription = if (isCurrent && isPlaying) "Pause" else "Play",
-                        tint = Color.White,
+                        tint = playIconTint,
                         modifier = Modifier.size(22.dp)
                     )
                 }

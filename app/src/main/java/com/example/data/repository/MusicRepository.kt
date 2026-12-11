@@ -1,11 +1,12 @@
 package com.example.data.repository
 
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.provider.MediaStore
 import android.provider.OpenableColumns
-import com.example.R
 import com.example.data.local.PlaylistEntity
 import com.example.data.local.PlaylistSongCrossRef
 import com.example.data.local.SonaraCatalog
@@ -22,39 +23,30 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.sin
 
 class MusicRepository(
     private val context: Context,
     private val dao: SonaraDao
 ) {
     val allSongs: Flow<List<Song>> = dao.observeAllSongs().map { entities ->
-        if (entities.isEmpty()) SonaraCatalog.initialSongs(context)
-        else entities.map { it.toDomain() }
+        entities.map { it.toDomain() }
     }
 
     val recentlyPlayed: Flow<List<Song>> = dao.observeRecentlyPlayed().map { entities ->
-        if (entities.isEmpty()) SonaraCatalog.initialSongs(context).take(5)
-        else entities.map { it.toDomain() }
+        entities.map { it.toDomain() }
     }
 
     val playlists: Flow<List<Playlist>> = dao.observePlaylistsWithSongs().map { list ->
-        if (list.isEmpty()) {
-            SonaraCatalog.initialPlaylists()
-        } else {
-            list.map { item ->
-                Playlist(
-                    id = item.playlist.id,
-                    name = item.playlist.name,
-                    description = item.playlist.description,
-                    songIds = item.songs.map { it.id },
-                    coverResId = item.playlist.coverResId ?: item.songs.firstOrNull()?.artworkResId,
-                    coverUri = item.playlist.coverUri ?: item.songs.firstOrNull()?.artworkUri,
-                    createdAt = item.playlist.createdAt
-                )
-            }
+        list.map { item ->
+            Playlist(
+                id = item.playlist.id,
+                name = item.playlist.name,
+                description = item.playlist.description,
+                songIds = item.songs.map { it.id },
+                coverResId = item.playlist.coverResId ?: item.songs.firstOrNull()?.artworkResId,
+                coverUri = item.playlist.coverUri ?: item.songs.firstOrNull()?.artworkUri,
+                createdAt = item.playlist.createdAt
+            )
         }
     }
 
@@ -82,33 +74,113 @@ class MusicRepository(
         }
     }
 
-    suspend fun ensureSeeded() = withContext(Dispatchers.IO) {
-        if (dao.countSongs() == 0) {
-            val songs = SonaraCatalog.initialSongs(context)
-            dao.insertSongs(songs.map { it.toEntity() })
-            val playlists = SonaraCatalog.initialPlaylists()
-            playlists.forEach { pl ->
-                dao.insertPlaylist(
-                    PlaylistEntity(
-                        id = pl.id,
-                        name = pl.name,
-                        description = pl.description,
-                        coverResId = pl.coverResId,
-                        coverUri = pl.coverUri,
-                        createdAt = pl.createdAt
-                    )
-                )
-                dao.insertCrossRefs(
-                    pl.songIds.mapIndexed { idx, songId ->
-                        PlaylistSongCrossRef(
-                            playlistId = pl.id,
-                            songId = songId,
-                            sortOrder = idx
-                        )
+    suspend fun removeDemoData() = withContext(Dispatchers.IO) {
+        dao.deleteLegacyDemoCrossRefs()
+        dao.deleteLegacyDemoSongs()
+        dao.deleteLegacyDemoPlaylists()
+    }
+
+    suspend fun syncDeviceAudioLibrary(): List<Song> = withContext(Dispatchers.IO) {
+        val existingById = dao.getAllSongsOnce().associateBy { it.id }
+        val discovered = mutableListOf<Song>()
+
+        val projection = arrayOf(
+            MediaStore.Audio.Media._ID,
+            MediaStore.Audio.Media.TITLE,
+            MediaStore.Audio.Media.ARTIST,
+            MediaStore.Audio.Media.ALBUM,
+            MediaStore.Audio.Media.ALBUM_ID,
+            MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.DISPLAY_NAME
+        )
+
+        val selection = "(${MediaStore.Audio.Media.IS_MUSIC} != 0 OR ${MediaStore.Audio.Media.MIME_TYPE} = ? OR ${MediaStore.Audio.Media.DISPLAY_NAME} LIKE ?) AND ${MediaStore.Audio.Media.DURATION} >= ?"
+        val selectionArgs = arrayOf("audio/mpeg", "%.mp3", "5000")
+        val sortOrder = "${MediaStore.Audio.Media.DATE_ADDED} DESC"
+
+        runCatching {
+            context.contentResolver.query(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                selection,
+                selectionArgs,
+                sortOrder
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+                val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+                val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+                val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+                val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+                val nameCol = cursor.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME)
+
+                val albumArtBaseUri = Uri.parse("content://media/external/audio/albumart")
+
+                while (cursor.moveToNext()) {
+                    val mediaId = cursor.getLong(idCol)
+                    val songId = "device_$mediaId"
+                    val displayName = if (nameCol >= 0) cursor.getString(nameCol).orEmpty() else ""
+                    val rawTitle = cursor.getString(titleCol).orEmpty().trim()
+                    val title = rawTitle.ifBlank {
+                        displayName.substringBeforeLast('.').ifBlank { "Track $mediaId" }
                     }
-                )
+                    val rawArtist = cursor.getString(artistCol).orEmpty().trim()
+                    val artist = if (rawArtist.isBlank() || rawArtist.equals("<unknown>", ignoreCase = true)) {
+                        "Unknown Artist"
+                    } else rawArtist
+                    val rawAlbum = cursor.getString(albumCol).orEmpty().trim()
+                    val album = if (rawAlbum.isBlank() || rawAlbum.equals("<unknown>", ignoreCase = true)) {
+                        "Phone Music"
+                    } else rawAlbum
+                    val albumId = cursor.getLong(albumIdCol)
+                    val durationMs = cursor.getLong(durationCol).coerceAtLeast(5_000L)
+
+                    val audioUri = ContentUris.withAppendedId(
+                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                        mediaId
+                    ).toString()
+                    val artworkUri = if (albumId > 0L) {
+                        ContentUris.withAppendedId(albumArtBaseUri, albumId).toString()
+                    } else null
+
+                    val previous = existingById[songId]
+                    val category = previous?.categoryName?.let {
+                        runCatching { SongCategory.valueOf(it) }.getOrNull()
+                    } ?: SonaraCatalog.inferCategory(title, artist, album)
+
+                    discovered.add(
+                        Song(
+                            id = songId,
+                            title = title,
+                            artist = artist,
+                            album = album,
+                            category = category,
+                            durationMs = durationMs,
+                            bpm = previous?.bpm ?: (88 + kotlin.math.abs(title.hashCode()) % 42),
+                            audioUri = audioUri,
+                            artworkResId = null,
+                            artworkUri = artworkUri,
+                            waveformPeaks = SonaraCatalog.generateWaveformPeaks(songId + title),
+                            isLiked = previous?.isLiked ?: false,
+                            lastPlayedAt = previous?.lastPlayedAt ?: 0L,
+                            playCount = previous?.playCount ?: 0
+                        )
+                    )
+                }
             }
         }
+
+        val discoveredIds = discovered.map { it.id }.toSet()
+        val staleDeviceIds = existingById.keys.filter { it.startsWith("device_") && it !in discoveredIds }
+        if (staleDeviceIds.isNotEmpty()) {
+            dao.deleteRefsForSongs(staleDeviceIds)
+            dao.deleteSongsByIds(staleDeviceIds)
+        }
+        if (discovered.isNotEmpty()) {
+            dao.insertSongs(discovered.map { it.toEntity() })
+        }
+
+        discovered
     }
 
     suspend fun toggleLike(songId: String, currentlyLiked: Boolean) {
@@ -133,7 +205,7 @@ class MusicRepository(
                 id = id,
                 name = cleanName,
                 description = description.ifBlank { "Custom Sonara playlist" },
-                coverResId = if (songIds.isEmpty()) R.drawable.img_cover_velvet_orbit_1796965740442 else null,
+                coverResId = null,
                 coverUri = null,
                 createdAt = now
             )
@@ -172,8 +244,8 @@ class MusicRepository(
             }
             val retriever = MediaMetadataRetriever()
             var rawTitle: String? = null
-            var artist = "Local Artist"
-            var album = "Device Audio"
+            var artist = "Unknown Artist"
+            var album = "Phone Music"
             var durationMs = 180_000L
             val songId = "local_${UUID.randomUUID().toString().take(8)}"
             var savedArtUri: String? = null
@@ -181,9 +253,9 @@ class MusicRepository(
                 retriever.setDataSource(context, uri)
                 rawTitle = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
                 artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
-                    ?.takeIf { it.isNotBlank() } ?: "Local Artist"
+                    ?.takeIf { it.isNotBlank() } ?: "Unknown Artist"
                 album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
-                    ?.takeIf { it.isNotBlank() } ?: "Device Audio"
+                    ?.takeIf { it.isNotBlank() } ?: "Phone Music"
                 durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                     ?.toLongOrNull()?.coerceAtLeast(1_000L) ?: 180_000L
 
@@ -201,22 +273,18 @@ class MusicRepository(
             val title = rawTitle?.takeIf { it.isNotBlank() }
                 ?: fileName.substringBeforeLast('.').ifBlank { "Imported Track" }
 
-            val seed = abs(title.hashCode())
-            val waveform = List(56) { idx ->
-                val base = 0.35f + 0.55f * abs(sin((idx + seed % 17) * PI / 7.5)).toFloat()
-                base.coerceIn(0.22f, 1.0f)
-            }
+            val waveform = SonaraCatalog.generateWaveformPeaks(songId + title)
 
             val song = Song(
                 id = songId,
                 title = title,
                 artist = artist,
                 album = album,
-                category = SongCategory.CHILL,
+                category = SonaraCatalog.inferCategory(title, artist, album),
                 durationMs = durationMs,
                 bpm = 100,
                 audioUri = uri.toString(),
-                artworkResId = if (savedArtUri == null) R.drawable.img_cover_midnight_echo_1796965742091 else null,
+                artworkResId = null,
                 artworkUri = savedArtUri,
                 waveformPeaks = waveform,
                 isLiked = false,
@@ -240,9 +308,9 @@ class MusicRepository(
     }
 
     private fun SongEntity.toDomain(): Song {
-        val category = runCatching { SongCategory.valueOf(categoryName) }.getOrDefault(SongCategory.CHILL)
+        val category = runCatching { SongCategory.valueOf(categoryName) }.getOrDefault(SongCategory.POP)
         val peaks = waveformCsv.split(",").mapNotNull { it.toFloatOrNull() }
-            .ifEmpty { List(56) { 0.5f } }
+            .ifEmpty { SonaraCatalog.generateWaveformPeaks(id + title) }
         return Song(
             id = id,
             title = title,

@@ -1,7 +1,9 @@
 package com.example
 
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -9,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
@@ -20,6 +23,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -29,7 +34,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -57,10 +61,15 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -78,18 +87,28 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.NowPlayingScreen
 import com.example.ui.screens.SonaraSplashScreen
-import com.example.ui.theme.CoralGlow
+import com.example.ui.theme.DeepIndigo
 import com.example.ui.theme.SonaraCoral
 import com.example.ui.theme.SonaraTheme
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(
+                AndroidColor.TRANSPARENT,
+                AndroidColor.TRANSPARENT
+            ),
+            navigationBarStyle = SystemBarStyle.light(
+                AndroidColor.TRANSPARENT,
+                AndroidColor.TRANSPARENT
+            )
+        )
         setContent {
-            SonaraTheme {
+            SonaraTheme(darkTheme = false) {
                 SonaraAppRoot()
             }
         }
@@ -102,6 +121,8 @@ fun SonaraAppRoot(
     viewModel: SonaraViewModel = viewModel()
 ) {
     val splashDone by viewModel.splashDone.collectAsStateWithLifecycle()
+    val hasAudioPermission by viewModel.hasAudioPermission.collectAsStateWithLifecycle()
+    val isScanningDevice by viewModel.isScanningDevice.collectAsStateWithLifecycle()
     val currentDestination by viewModel.currentDestination.collectAsStateWithLifecycle()
     val isNowPlayingOpen by viewModel.isNowPlayingOpen.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
@@ -116,6 +137,37 @@ fun SonaraAppRoot(
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
     val selectedLibraryTab by viewModel.selectedLibraryTab.collectAsStateWithLifecycle()
     val activeSoundPreset by viewModel.activeSoundPreset.collectAsStateWithLifecycle()
+
+    var isListScrolling by remember { mutableStateOf(false) }
+    var showMiniPlayer by remember { mutableStateOf(true) }
+    var permissionPromptedOnce by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isListScrolling, isNowPlayingOpen) {
+        if (isListScrolling && !isNowPlayingOpen) {
+            showMiniPlayer = false
+        } else {
+            delay(220L)
+            showMiniPlayer = true
+        }
+    }
+
+    LaunchedEffect(currentDestination) {
+        isListScrolling = false
+    }
+
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        onResult = { granted ->
+            viewModel.onAudioPermissionResult(granted)
+        }
+    )
+
+    LaunchedEffect(splashDone) {
+        if (splashDone && !permissionPromptedOnce && !viewModel.checkAudioPermission()) {
+            permissionPromptedOnce = true
+            audioPermissionLauncher.launch(viewModel.requiredAudioPermission())
+        }
+    }
 
     val audioPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -187,7 +239,7 @@ fun SonaraAppRoot(
                         ) {
                             if (isExpandedWidth) {
                                 NavigationRail(
-                                    containerColor = Color(0x33120F33),
+                                    containerColor = Color(0xCCF5F3FF),
                                     contentColor = TextPrimary,
                                     modifier = Modifier
                                         .fillMaxHeight()
@@ -206,8 +258,8 @@ fun SonaraAppRoot(
                                         label = { Text(stringResource(R.string.nav_home)) },
                                         colors = NavigationRailItemDefaults.colors(
                                             selectedIconColor = SonaraCoral,
-                                            selectedTextColor = CoralGlow,
-                                            indicatorColor = Color(0x28FF7A45),
+                                            selectedTextColor = SonaraCoral,
+                                            indicatorColor = Color(0x28FF6D38),
                                             unselectedIconColor = TextSecondary,
                                             unselectedTextColor = TextSecondary
                                         )
@@ -225,8 +277,8 @@ fun SonaraAppRoot(
                                         label = { Text(stringResource(R.string.nav_library)) },
                                         colors = NavigationRailItemDefaults.colors(
                                             selectedIconColor = SonaraCoral,
-                                            selectedTextColor = CoralGlow,
-                                            indicatorColor = Color(0x28FF7A45),
+                                            selectedTextColor = SonaraCoral,
+                                            indicatorColor = Color(0x28FF6D38),
                                             unselectedIconColor = TextSecondary,
                                             unselectedTextColor = TextSecondary
                                         )
@@ -236,7 +288,7 @@ fun SonaraAppRoot(
 
                             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                                 val displayedHomeSongs = if (searchQuery.isBlank() && selectedCategory == SongCategory.ALL) {
-                                    recentlyPlayed.ifEmpty { allSongs }
+                                    (recentlyPlayed + allSongs).distinctBy { it.id }
                                 } else {
                                     filteredSongs
                                 }
@@ -271,6 +323,8 @@ fun SonaraAppRoot(
                                             songsToDisplay = displayedHomeSongs,
                                             currentPlayingSongId = playbackState.currentSong?.id,
                                             isPlaying = playbackState.isPlaying,
+                                            hasAudioPermission = hasAudioPermission,
+                                            isScanningDevice = isScanningDevice,
                                             bottomContentPadding = bottomListPadding,
                                             onSearchQueryChange = viewModel::updateSearchQuery,
                                             onSelectCategory = viewModel::selectCategory,
@@ -280,6 +334,11 @@ fun SonaraAppRoot(
                                             onImportAudioClick = {
                                                 audioPickerLauncher.launch(arrayOf("audio/*"))
                                             },
+                                            onRequestAudioPermission = {
+                                                audioPermissionLauncher.launch(viewModel.requiredAudioPermission())
+                                            },
+                                            onRescanDeviceMusic = viewModel::rescanDeviceMusic,
+                                            onScrollingChanged = { scrolling -> isListScrolling = scrolling },
                                             logoHeroModifier = logoModifier
                                         )
 
@@ -291,6 +350,8 @@ fun SonaraAppRoot(
                                             artists = artists,
                                             currentPlayingSongId = playbackState.currentSong?.id,
                                             isPlaying = playbackState.isPlaying,
+                                            hasAudioPermission = hasAudioPermission,
+                                            isScanningDevice = isScanningDevice,
                                             bottomContentPadding = bottomListPadding,
                                             onSelectTab = viewModel::selectLibraryTab,
                                             onPlaySong = viewModel::playSong,
@@ -300,14 +361,19 @@ fun SonaraAppRoot(
                                             onDeletePlaylist = viewModel::deletePlaylist,
                                             onImportAudioClick = {
                                                 audioPickerLauncher.launch(arrayOf("audio/*"))
-                                            }
+                                            },
+                                            onRequestAudioPermission = {
+                                                audioPermissionLauncher.launch(viewModel.requiredAudioPermission())
+                                            },
+                                            onRescanDeviceMusic = viewModel::rescanDeviceMusic,
+                                            onScrollingChanged = { scrolling -> isListScrolling = scrolling }
                                         )
                                     }
                                 }
                             }
                         }
 
-                        // Docked Mini Player + Bottom Navigation (for phone/medium)
+                        // Docked Mini Player (auto-hides smoothly while scrolling) + Fixed Bottom Navigation
                         AnimatedContent(
                             targetState = isNowPlayingOpen,
                             transitionSpec = {
@@ -333,21 +399,32 @@ fun SonaraAppRoot(
                         ) { expanded ->
                             val innerVisibilityScope = this
                             if (!expanded) {
-                                Box(modifier = Modifier.fillMaxSize()) {
-                                    Column(
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .windowInsetsPadding(WindowInsets.navigationBars)
+                                        .padding(
+                                            start = if (isExpandedWidth) 96.dp else 16.dp,
+                                            end = 16.dp,
+                                            bottom = 10.dp
+                                        )
+                                ) {
+                                    val currentSong = playbackState.currentSong
+                                    AnimatedVisibility(
+                                        visible = currentSong != null && showMiniPlayer,
+                                        enter = slideInVertically(
+                                            animationSpec = spring(
+                                                dampingRatio = 0.84f,
+                                                stiffness = Spring.StiffnessMediumLow
+                                            )
+                                        ) { it / 2 } + fadeIn(tween(240)) + scaleIn(initialScale = 0.95f),
+                                        exit = slideOutVertically(
+                                            animationSpec = tween(200, easing = FastOutSlowInEasing)
+                                        ) { it / 2 } + fadeOut(tween(180)) + scaleOut(targetScale = 0.95f),
                                         modifier = Modifier
                                             .align(Alignment.BottomCenter)
-                                            .fillMaxWidth()
-                                            .windowInsetsPadding(WindowInsets.navigationBars)
-                                            .padding(
-                                                start = if (isExpandedWidth) 96.dp else 16.dp,
-                                                end = 16.dp,
-                                                top = 10.dp,
-                                                bottom = 10.dp
-                                            ),
-                                        horizontalAlignment = Alignment.CenterHorizontally
+                                            .padding(bottom = if (isExpandedWidth) 0.dp else 76.dp)
                                     ) {
-                                        val currentSong = playbackState.currentSong
                                         if (currentSong != null) {
                                             MiniPlayerBar(
                                                 song = currentSong,
@@ -356,24 +433,27 @@ fun SonaraAppRoot(
                                                 palette = dynamicPalette,
                                                 onTogglePlay = viewModel::togglePlayPause,
                                                 onToggleLike = { viewModel.toggleLike(currentSong) },
-                                                onOpenNowPlaying = viewModel::openNowPlaying,
+                                                onOpenNowPlaying = {
+                                                    isListScrolling = false
+                                                    viewModel.openNowPlaying()
+                                                },
                                                 artworkModifier = Modifier.sharedElement(
                                                     state = rememberSharedContentState(
                                                         key = "now_playing_artwork_${currentSong.id}"
                                                     ),
                                                     animatedVisibilityScope = innerVisibilityScope,
                                                     boundsTransform = heroBoundsTransform
-                                                ),
-                                                modifier = Modifier.padding(bottom = if (isExpandedWidth) 0.dp else 10.dp)
+                                                )
                                             )
                                         }
+                                    }
 
-                                        if (!isExpandedWidth) {
-                                            SonaraBottomNavBar(
-                                                currentDestination = currentDestination,
-                                                onSelectDestination = viewModel::selectDestination
-                                            )
-                                        }
+                                    if (!isExpandedWidth) {
+                                        SonaraBottomNavBar(
+                                            currentDestination = currentDestination,
+                                            onSelectDestination = viewModel::selectDestination,
+                                            modifier = Modifier.align(Alignment.BottomCenter)
+                                        )
                                     }
                                 }
                             } else {
@@ -419,22 +499,29 @@ fun SonaraAppRoot(
 @Composable
 private fun SonaraBottomNavBar(
     currentDestination: MainDestination,
-    onSelectDestination: (MainDestination) -> Unit
+    onSelectDestination: (MainDestination) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(66.dp)
+            .shadow(
+                elevation = 14.dp,
+                shape = RoundedCornerShape(26.dp),
+                ambientColor = DeepIndigo.copy(alpha = 0.16f),
+                spotColor = DeepIndigo.copy(alpha = 0.18f)
+            )
             .clip(RoundedCornerShape(26.dp))
             .background(
                 Brush.linearGradient(
-                    listOf(Color(0xD8211B52), Color(0xD8120F33))
+                    listOf(Color(0xF0FFFFFF), Color(0xE0F3F0FF))
                 )
             )
             .border(
                 width = 1.dp,
                 brush = Brush.verticalGradient(
-                    listOf(Color(0x55FFFFFF), Color(0x18FFFFFF))
+                    listOf(Color.White, Color(0x99FFFFFF))
                 ),
                 shape = RoundedCornerShape(26.dp)
             )
@@ -480,7 +567,7 @@ private fun BottomNavPillItem(
         label = "navIconTint"
     )
     val labelTint by animateColorAsState(
-        targetValue = if (selected) CoralGlow else TextSecondary,
+        targetValue = if (selected) SonaraCoral else TextSecondary,
         animationSpec = tween(240),
         label = "navLabelTint"
     )
@@ -500,7 +587,7 @@ private fun BottomNavPillItem(
             .clip(RoundedCornerShape(18.dp))
             .background(
                 if (selected) {
-                    Brush.horizontalGradient(listOf(Color(0x36FF7A45), Color(0x22A78BFA)))
+                    Brush.horizontalGradient(listOf(Color(0x28FF6D38), Color(0x1E7C5CFF)))
                 } else {
                     Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
                 }
