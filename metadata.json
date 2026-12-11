@@ -1,0 +1,6 @@
+{
+  "name": "Sonara",
+  "description": "Atmospheric Android music player with dynamic album-art glows, frosted glass UI, interactive waveform seekbar, background playback, and curated local playlists.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

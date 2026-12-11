@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">Sonara</string>
+    <string name="tagline">Feel every beat</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_library">Library</string>
+    <string name="search_hint">Search songs, artists, albums…</string>
+    <string name="todays_pick">Today\'s Pick</string>
+    <string name="categories">Categories</string>
+    <string name="recently_played">Recently Played</string>
+    <string name="now_playing">Now Playing</string>
+    <string name="my_library">My Library</string>
+    <string name="create_playlist">Create New Playlist</string>
+    <string name="create_playlist_subtitle">Build your own sound collection</string>
+    <string name="import_audio">Import Audio</string>
+</resources>
